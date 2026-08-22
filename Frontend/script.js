@@ -1,8 +1,6 @@
 console.log("SCRIPT STARTED", new Date().toLocaleTimeString());
 
-const API_BASE = (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
-    ? "http://localhost:5000"
-    : "https://organaiz.onrender.com";
+const API_BASE = "http://localhost:5000";
 
 /* =========================================================
    TOAST NOTIFICATIONS
@@ -227,6 +225,13 @@ function openMemoryDetails(id) {
         tagsTextEl.textContent = (memory.tags && memory.tags.length)
             ? memory.tags.join(", ")
             : "No tags";
+    }
+    const originalNameEl = document.getElementById("memoryDetailsOriginalName");
+    if (originalNameEl) {
+        // Strip only the multer timestamp prefix; keep real name + extension
+        const original = (memory.filename || "").replace(/^\d+-/, "") || "Unknown file";
+        originalNameEl.textContent = original;
+        originalNameEl.title = original;
     }
     if (dateEl) {
         const span = dateEl.querySelector("span");
@@ -576,6 +581,102 @@ function isToday(isoString) {
     const date = new Date(isoString);
     const now = new Date();
     return date.toDateString() === now.toDateString();
+}
+
+/* Google Photos–style timeline: Month → Day → cards (newest first) */
+function getMemoryDate(memory) {
+    const d = memory && memory.created_at ? new Date(memory.created_at) : new Date();
+    return isNaN(d.getTime()) ? new Date() : d;
+}
+
+function formatMonthHeading(date) {
+    return date.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+}
+
+function formatDayHeading(date) {
+    const dayPart = date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+    const weekday = date.toLocaleDateString(undefined, { weekday: "long" });
+    return `${dayPart} · ${weekday}`;
+}
+
+function monthKey(date) {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function dayKey(date) {
+    return `${monthKey(date)}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+/** Group memories by month then day; only non-empty groups. Newest first. */
+function groupMemoriesByTimeline(list) {
+    const sorted = [...list].filter(Boolean).sort((a, b) => {
+        return getMemoryDate(b) - getMemoryDate(a);
+    });
+
+    const months = [];
+    const monthMap = new Map();
+
+    sorted.forEach(memory => {
+        const d = getMemoryDate(memory);
+        const mk = monthKey(d);
+        const dk = dayKey(d);
+
+        if (!monthMap.has(mk)) {
+            const monthGroup = { key: mk, label: formatMonthHeading(d), days: [], dayMap: new Map() };
+            monthMap.set(mk, monthGroup);
+            months.push(monthGroup);
+        }
+        const monthGroup = monthMap.get(mk);
+
+        if (!monthGroup.dayMap.has(dk)) {
+            const dayGroup = { key: dk, label: formatDayHeading(d), items: [] };
+            monthGroup.dayMap.set(dk, dayGroup);
+            monthGroup.days.push(dayGroup);
+        }
+        monthGroup.dayMap.get(dk).items.push(memory);
+    });
+
+    return months;
+}
+
+/** Render timeline sections into a container. Returns number of cards. */
+function renderTimelineInto(container, list, mode = "normal") {
+    container.innerHTML = "";
+    container.classList.add("timeline-root");
+
+    const months = groupMemoriesByTimeline(list);
+    let count = 0;
+
+    months.forEach(month => {
+        const monthEl = document.createElement("section");
+        monthEl.className = "timeline-month";
+        monthEl.innerHTML = `<h2 class="timeline-month-title">${month.label}</h2>`;
+
+        month.days.forEach(day => {
+            const dayEl = document.createElement("div");
+            dayEl.className = "timeline-day";
+            const dayTitle = document.createElement("h3");
+            dayTitle.className = "timeline-day-title";
+            dayTitle.textContent = day.label;
+            dayEl.appendChild(dayTitle);
+
+            const grid = document.createElement("div");
+            grid.className = "memory-grid";
+            day.items.forEach(memory => {
+                const card = createMemoryCard(memory, mode);
+                if (card) {
+                    grid.appendChild(card);
+                    count++;
+                }
+            });
+            dayEl.appendChild(grid);
+            monthEl.appendChild(dayEl);
+        });
+
+        container.appendChild(monthEl);
+    });
+
+    return count;
 }
 
 // Counts consecutive calendar days (up to and including today or yesterday)
@@ -973,13 +1074,9 @@ function renderMemoriesPage() {
     filtered = filtered.filter(m => memoryMatchesQuery(m, query));
     console.log("Filtered:", filtered);
 
-    allMemoriesGrid.innerHTML = "";
-    filtered.forEach(memory => {
-        const card = createMemoryCard(memory, "normal");
-        if (card) allMemoriesGrid.appendChild(card);
-    });
+    const count = renderTimelineInto(allMemoriesGrid, filtered, "normal");
     measureSummaryOverflow(allMemoriesGrid);
-    memoriesEmptyMessage.classList.toggle("visible", filtered.length === 0);
+    memoriesEmptyMessage.classList.toggle("visible", count === 0);
 }
 
 /* =========================================================
@@ -1219,11 +1316,7 @@ function renderTypeFilteredPage(type, grid, emptyMsgEl, emptyText) {
         .filter(m => classifyType(m) === type)
         .filter(m => memoryMatchesQuery(m, query));
 
-    grid.innerHTML = "";
-    filtered.forEach(memory => {
-        const card = createMemoryCard(memory, "normal");
-        if (card) grid.appendChild(card);
-    });
+    const count = renderTimelineInto(grid, filtered, "normal");
     measureSummaryOverflow(grid);
 
     if (!memoriesLoaded) {
@@ -1232,7 +1325,7 @@ function renderTypeFilteredPage(type, grid, emptyMsgEl, emptyText) {
     } else {
         emptyMsgEl.textContent = emptyText;
         emptyMsgEl.classList.remove("loading");
-        emptyMsgEl.classList.toggle("visible", filtered.length === 0);
+        emptyMsgEl.classList.toggle("visible", count === 0);
     }
 }
 
@@ -1273,11 +1366,7 @@ function renderTrashPage() {
     const query = searchInput.value.trim();
     const filtered = trashedMemories.filter(Boolean).filter(m => memoryMatchesQuery(m, query));
 
-    trashGrid.innerHTML = "";
-    filtered.forEach(memory => {
-        const card = createMemoryCard(memory, "trash");
-        if (card) trashGrid.appendChild(card);
-    });
+    renderTimelineInto(trashGrid, filtered, "trash");
     measureSummaryOverflow(trashGrid);
 
     // Only claim "Trash is empty" when there truly is nothing in trash --
@@ -1876,22 +1965,39 @@ const lightboxPdf = document.getElementById("lightboxPdf");
 const lightboxOffice = document.getElementById("lightboxOffice");
 const lightboxOfficeInner = document.getElementById("lightboxOfficeInner");
 const lightboxClose = document.getElementById("lightboxClose");
+const lightboxOpenExternal = document.getElementById("lightboxOpenExternal");
 
 function openLightbox(src, kind) {
     lightboxImg.style.display = "none";
     lightboxPdf.style.display = "none";
     lightboxOffice.style.display = "none";
+    if (lightboxOpenExternal) {
+        lightboxOpenExternal.style.display = "none";
+        lightboxOpenExternal.href = "#";
+    }
 
     if (kind === "pdf") {
-        lightboxPdf.src = src;
+        // Full browser PDF chrome helps mobile viewing (zoom, page nav)
+        const pdfSrc = src + (src.includes("#") ? "" : "#toolbar=1&navpanes=0&view=FitH");
+        lightboxPdf.src = pdfSrc;
         lightboxPdf.style.display = "block";
+        if (lightboxOpenExternal) {
+            lightboxOpenExternal.href = src;
+            lightboxOpenExternal.style.display = "";
+            lightboxOpenExternal.classList.add("is-pdf");
+        }
     } else if (kind === "office") {
         lightboxOffice.style.display = "block";
+        if (lightboxOpenExternal && src) {
+            lightboxOpenExternal.href = src;
+            lightboxOpenExternal.style.display = "";
+        }
     } else {
         lightboxImg.src = src;
         lightboxImg.style.display = "block";
     }
     imageLightbox.classList.add("visible");
+    document.body.style.overflow = "hidden";
 }
 
 function closeLightbox() {
@@ -1899,13 +2005,18 @@ function closeLightbox() {
     lightboxImg.src = "";
     lightboxPdf.src = ""; // stop the PDF viewer from staying loaded in the background
     lightboxOfficeInner.innerHTML = "";
+    if (lightboxOpenExternal) {
+        lightboxOpenExternal.style.display = "none";
+        lightboxOpenExternal.href = "#";
+    }
+    document.body.style.overflow = "";
 }
 
 // Renders a .docx (via mammoth.js) or .xlsx/.xls (via SheetJS) file straight
 // in the browser, instead of forcing a download - fetches the raw file,
 // hands the bytes to whichever library matches the extension.
 async function openOfficePreview(url, ext) {
-    openLightbox(null, "office");
+    openLightbox(url, "office");
     lightboxOfficeInner.innerHTML = `<div class="lightbox-office-loading"><i class="fa-solid fa-spinner fa-spin"></i> Loading preview...</div>`;
     try {
         const response = await fetch(url);

@@ -219,10 +219,6 @@
                  PAGE: MEMORIES
             ============================ -->
             <section class="page" data-page="memories" style="display:none;">
-                <h1 class="page-title">Memories</h1>
-                <p class="page-subtitle">Everything you've saved, all in one place.</p>
-                <p class="memories-tap-hint">Tap a file to preview · Tap the title to view or edit details</p>
-
                 <section class="section1 full-width">
                     <div class="memory-grid" id="allMemoriesGrid"></div>
                     <p id="memoriesEmptyMessage" class="empty-message">
@@ -336,11 +332,14 @@
          IMAGE LIGHTBOX (click any image thumbnail to open)
     ============================ -->
     <div id="imageLightbox" class="lightbox">
+        <a class="lightbox-open-external" id="lightboxOpenExternal" href="#" target="_blank" rel="noopener" style="display:none;">
+            <i class="fa-solid fa-arrow-up-right-from-square"></i> Open
+        </a>
         <button class="lightbox-close" id="lightboxClose" type="button" aria-label="Close preview">
             <i class="fa-solid fa-xmark"></i>
         </button>
         <img id="lightboxImg" src="" alt="Preview">
-        <iframe id="lightboxPdf" src="" title="PDF preview"></iframe>
+        <iframe id="lightboxPdf" src="" title="PDF preview" allowfullscreen></iframe>
         <div id="lightboxOffice" class="lightbox-office"><div class="lightbox-office-inner" id="lightboxOfficeInner"></div></div>
     </div>
 
@@ -431,6 +430,10 @@
             <span class="tag memory-details-tag" id="memoryDetailsTag"></span>
             <p class="memory-details-summary" id="memoryDetailsSummary"></p>
             <div class="memory-details-meta">
+                <div class="memory-details-meta-row">
+                    <label>Original filename</label>
+                    <span id="memoryDetailsOriginalName" class="memory-details-original-name"></span>
+                </div>
                 <div class="memory-details-meta-row">
                     <label>Collection</label>
                     <select class="collection-select" id="memoryDetailsCollection"></select>
