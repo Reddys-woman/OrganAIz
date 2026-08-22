@@ -1425,8 +1425,7 @@ MEMORY CARD
 }
 
 .memory-card:hover{
-    transform:translateY(-8px);
-    box-shadow:0 20px 40px var(--shadow-strong);
+    box-shadow:0 8px 20px var(--shadow);
 }
 
 .memory-image-wrap{
